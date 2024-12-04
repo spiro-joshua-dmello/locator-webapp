@@ -1,18 +1,18 @@
-import { useRef, useState } from "react";
-
+import { useEffect, useRef, useState } from "react";
+import { fetch } from "@tauri-apps/plugin-http";
 import { navigate } from "tauri-plugin-utils-api";
-
-import { faker } from "@faker-js/faker"
 import * as turf from "@turf/turf";
-
-import Map, { GeolocateControl, NavigationControl, Layer, Source } from 'react-map-gl/maplibre';
+import Map, {
+  AttributionControl,
+  GeolocateControl,
+  NavigationControl,
+  Layer,
+  Source,
+} from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
-
 import { ParkingSquare, ChevronsUpDown, Navigation2 } from "lucide-react";
-
+import LogoSpiroMaps from "/assets/spiro-maps.png";
 import "@/App.css";
-
-// import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -28,91 +28,229 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-faker.seed(0);
-
-// const ORIGIN = [6.58141758255837, 3.3224368436174805] as [number, number];
 const ORIGIN = [6.25361586507, 1.21021270752] as [number, number];
 
-const data = Array.from({ length: 10 }, () => ({
-  id: faker.string.uuid(),
-  vrn: faker.vehicle.vrm(),
-  location: {
-    current: faker.location.nearbyGPSCoordinate({
-      origin: ORIGIN, radius: 10, isMetric: true
-    }).reverse() as [number, number],
-    lastKnownParking: faker.location.nearbyGPSCoordinate({
-      origin: ORIGIN, radius: 10, isMetric: true
-    }).reverse() as [number, number],
-    mostVisited: Array.from({ length: 10 }, () => faker.location.nearbyGPSCoordinate({
-      origin: ORIGIN, radius: 10, isMetric: true
-    }).reverse() as [number, number]),
-  }
-}));
+type Defaulter = {
+  vrn: string;
+  vcuId: string;
+  driverName: string;
+  driverPhoneNumber: string;
+  defaultDays: string;
+  billDay: string;
+};
 
-const getCurrentPosition = () => new Promise<{ lat: number, lon: number }>((resolve, reject) =>
-  navigator.geolocation.getCurrentPosition(({ coords: { latitude, longitude } }) => {
-    resolve({ lat: latitude, lon: longitude });
-  }, reject));
+type DefaulterLastLocation = {
+  lat: number;
+  lon: number;
+  timestamp: string;
+};
+
+type DefaulterFrequentLocation = {
+  lat: number;
+  lon: number;
+  timestamp: string;
+};
+
+type DefaulterParkingLocation = {
+  lat: number;
+  lon: number;
+  timestamp: string;
+};
+
+const getCurrentPosition = () =>
+  new Promise<{ lat: number; lon: number }>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude } }) => {
+        resolve({ lat: latitude, lon: longitude });
+      },
+      reject
+    )
+  );
+
+// function timeAgo(timestamp: string) {
+//   const milliseconds = (Date.now() - (+new Date(timestamp))) / 1000;
+//   const seconds = Math.floor(milliseconds / 1000);
+//   const minutes = Math.floor(seconds / 60);
+//   const hours = Math.floor(minutes / 60);
+//   const days = Math.floor(hours / 24);
+//   //
+//   if (days > 0) {
+//     return days === 1 ? "1 day ago" : `${days} days ago`;
+//   } else if (hours > 0) {
+//     return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+//   } else if (minutes > 0) {
+//     return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+//   } else {
+//     return seconds === 1 ? "1 second ago" : `${seconds} seconds ago`;
+//   }
+// }
 
 function App() {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
-  // const [msg, setMsg] = useState(">>>>>>");
-
   const [open, setOpen] = useState(false);
 
-  const [selectedVehicle, setSelectedVehicle] = useState<typeof data[0] | null>(null);
+  const [defaulters, setDefaulters] = useState<Defaulter[]>([]);
 
-  const [navigationLocation, setNavigationLocation] = useState<{ lat: number, lon: number } | null>(null);
+  const [selectedDefaulter, setSelectedDefaulter] = useState<Defaulter | null>(
+    null
+  );
 
-  // const [agentLocation, setAgentLocation] = useState<{ lat: number, lon: number } | null>(null);
+  const [agentLocation, setAgentLocation] = useState<{ lat: number, lon: number } | null>(null);
 
-  // async function greet() {
-  //   // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  //   setGreetMsg(await invoke("greet", { name }));
-  // }
+  const [
+    selectedDefaulterLastLocation,
+    setSelectedDefaulterLastLocation,
+  ] = useState<DefaulterLastLocation | null>(null);
 
-  function onSelection(vrn: string) {
-    const vehicle = data.find((v) => v.vrn === vrn) || null;
-    //
-    setSelectedVehicle(vehicle);
-    // 
-    if (!vehicle) throw new Error("Vehicle not found.");
-    //
-    const map = mapRef.current as maplibregl.Map;
-    if (map) {
-      map.flyTo({
-        center: vehicle.location.current,
-        zoom: 16,
-      });
-    }
-    //
+  const [
+    selectedDefaulterFrequentLocation,
+    setSelectedDefaulterFrequentLocation,
+  ] = useState<DefaulterFrequentLocation[]>([]);
+
+  const [
+    selectedDefaulterParkingLocation,
+    setSelectedDefaulterParkingLocation,
+  ] = useState<DefaulterParkingLocation | null>(null);
+
+  const [navigationLocation, setNavigationLocation] = useState<{
+    lat: number;
+    lon: number;
+  } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        if (defaulters.length > 0) return; // NOTE: Prevent fetch
+        if (!agentLocation) throw new Error("Navigation location not found.");
+        const { lon, lat } = agentLocation;
+        console.log(`${import.meta.env.VITE_MAPS_REVERSE_ENDPOINT}?key=${import.meta.env.VITE_SECRET_KEY}&point.lat=${lat}&point.lon=${lon}&sources=wof`)
+        const reverseGeocodeResponse = await fetch(
+          `${import.meta.env.VITE_MAPS_REVERSE_ENDPOINT}?key=${import.meta.env.VITE_SECRET_KEY}&point.lat=${lat}&point.lon=${lon}&sources=wof`,
+          {
+            method: 'GET'
+          }
+        );
+        const { features } = await reverseGeocodeResponse.json();
+        const locality = features.at(0)?.properties || null;
+        const country = locality.country_code || null;
+        if (!locality || !country) {
+          throw new Error("Locality not found.");
+        }
+        // const country = "TG";
+        const defaultersListResponse = await fetch(
+          `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters?key=${import.meta.env.VITE_SECRET_KEY}&country=${country}`
+        );
+        const { data } = await defaultersListResponse.json();
+        setDefaulters(data);
+      } catch (error) {
+        console.error(error);
+      }
+    })();
+  }, [agentLocation]);
+
+  function onOpenChange(v: boolean) {
+    setOpen(v);
+    setNavigationLocation(null);
+  }
+
+  async function onSelection(vrn: string) {
     setOpen(false);
+    const defaulter = defaulters.find((v) => v.vrn === vrn) || null;
+    setSelectedDefaulter(defaulter);
+    if (!defaulter) throw new Error("Vehicle not found.");
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters/location/frequent/${defaulter.vrn}?key=${import.meta.env.VITE_SECRET_KEY}`
+      );
+      const { data } = await res.json();
+      setSelectedDefaulterFrequentLocation(data);
+    } catch (error) {
+      console.error(error);
+      setSelectedDefaulterFrequentLocation([]);
+    }
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters/location/parking/${defaulter.vrn}?key=${import.meta.env.VITE_SECRET_KEY}`
+      );
+      const { data } = await res.json();
+      setSelectedDefaulterParkingLocation(data.at(0) || null);
+    } catch (error) {
+      console.error(error);
+      setSelectedDefaulterParkingLocation(null);
+    }
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters/location/live/${defaulter.vrn}?key=${import.meta.env.VITE_SECRET_KEY}`
+      );
+      const { data } = await res.json();
+      setSelectedDefaulterLastLocation(data || null);
+    } catch (error) {
+      console.error(error);
+      setSelectedDefaulterLastLocation(null);
+    }
   }
 
   async function onNavigation() {
     if (!navigationLocation) throw new Error("Navigation location not found.");
-    await navigate(String(navigationLocation.lat), String(navigationLocation.lon));
-    // window.open(`https://www.google.com/maps/dir/?api=1&origin=${agentLocation.lat},${agentLocation.lon}&destination=${navigationLocation.lat},${navigationLocation.lon}`);
+    await navigate(
+      String(navigationLocation.lat),
+      String(navigationLocation.lon)
+    );
+  }
+
+  function onGotoLastLocation() {
+    if (selectedDefaulterLastLocation) {
+      const { lat, lon } = selectedDefaulterLastLocation;
+      if (mapRef.current) (mapRef.current as maplibregl.Map)?.flyTo({
+        center: [lon, lat],
+        zoom: 16,
+      });
+      setNavigationLocation({ lat, lon });
+    } else {
+      setNavigationLocation(null);
+    }
+  }
+
+  function onGotoParkingLocation() {
+    if (selectedDefaulterParkingLocation) {
+      const { lat, lon } = selectedDefaulterParkingLocation;
+      if (mapRef.current) (mapRef.current as maplibregl.Map)?.flyTo({
+        center: [lon, lat],
+        zoom: 16,
+      });
+      setNavigationLocation({ lat, lon });
+    } else {
+      setNavigationLocation(null);
+    }
   }
 
   async function onMapLoaded(e: maplibregl.MapLibreEvent) {
-    await getCurrentPosition();
-    // setAgentLocation(currentPosition);
+    setAgentLocation(await getCurrentPosition());
+    // 
     // NOTE: Removing unnecessary layer
     e.target.removeLayer("Other border");
   }
 
+  // @ts-ignore next-line
   function onMapClicked(e: maplibregl.MapMouseEvent) {
-    const features = e.target.queryRenderedFeatures(e.point, {
-      layers: ["last-known-parking-fill", "current-location-circle-bg", "most-visited-heatmap"]
-    });
-    const firstFeature = features.at(0);
-    if (firstFeature) {
-      setNavigationLocation({ lat: firstFeature.properties.lat, lon: firstFeature.properties.lon });
-    } else {
-      setNavigationLocation(null);
-    }
+    setNavigationLocation(null);
+    // const features = e.target.queryRenderedFeatures(e.point, {
+    //   layers: [
+    //     "last-known-parking-fill",
+    //     "current-location-circle-bg",
+    //     "most-visited-heatmap",
+    //   ],
+    // });
+    // const firstFeature = features.at(0);
+    // if (firstFeature) {
+    //   setNavigationLocation({
+    //     lat: firstFeature.properties.lat,
+    //     lon: firstFeature.properties.lon,
+    //   });
+    // } else {
+    //   setNavigationLocation(null);
+    // }
   }
 
   return (
@@ -123,18 +261,21 @@ function App() {
         initialViewState={{
           latitude: ORIGIN[0],
           longitude: ORIGIN[1],
-          zoom: 10
+          zoom: 10,
         }}
         // onMove={(e) => setMapViewState(e.viewState)}
         style={{ position: "absolute", inset: 0 }}
-        mapStyle={import.meta.env.VITE_MAPS_STYLE_URL}
+        attributionControl={false}
+        mapStyle={`${import.meta.env.VITE_MAPS_STYLE_URL}?key=${import.meta.env.VITE_SECRET_KEY}`}
         onClick={onMapClicked}
         onLoad={onMapLoaded}
       >
+        {/*  */}
+        <AttributionControl compact={false} customAttribution="<a>© Spiro</a>" />
         {/* Top Section */}
         <div className="absolute z-10 flex justify-center w-full p-1 space-x-1 top-10">
           {/* Search & Dropdown */}
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover open={open} onOpenChange={onOpenChange}>
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
@@ -142,8 +283,8 @@ function App() {
                 aria-expanded={open}
                 className="w-[200px] justify-between"
               >
-                {selectedVehicle
-                  ? data.find((v) => v.vrn === selectedVehicle.vrn)?.vrn
+                {selectedDefaulter
+                  ? defaulters.find((v) => v.vrn === selectedDefaulter.vrn)?.vrn
                   : "Select Vehicle.."}
                 <ChevronsUpDown className="w-4 h-4 ml-2 opacity-50 shrink-0" />
               </Button>
@@ -154,7 +295,7 @@ function App() {
                 <CommandList>
                   <CommandEmpty>No vehicles found.</CommandEmpty>
                   <CommandGroup>
-                    {data.map((v) => (
+                    {defaulters.map((v) => (
                       <CommandItem
                         key={v.vrn}
                         value={v.vrn}
@@ -166,7 +307,8 @@ function App() {
                           value === v.vrn ? "opacity-100" : "opacity-0"
                         )}
                       /> */}
-                        {v.vrn}
+                        <span className="pr-2">{v.vrn}</span>
+                        <span className="text-sm text-gray-600">{`(T: ${v.defaultDays} days)`}</span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -177,27 +319,17 @@ function App() {
           {/* Zoom To */}
           <Button
             variant="outline"
-            disabled={!selectedVehicle}
-            onClick={() => {
-              (selectedVehicle && (mapRef.current as maplibregl.Map))?.flyTo({
-                center: selectedVehicle?.location.current,
-                zoom: 16,
-              });
-            }}
+            disabled={!selectedDefaulterLastLocation}
+            onClick={onGotoLastLocation}
           >
             <div className="w-1 h-1 bg-red-600 rounded-full"></div>
-            Live
+            Last
           </Button>
           {/*  */}
           <Button
             variant="outline"
-            disabled={!selectedVehicle}
-            onClick={() => {
-              (selectedVehicle && (mapRef.current as maplibregl.Map))?.flyTo({
-                center: selectedVehicle?.location.lastKnownParking,
-                zoom: 16,
-              });
-            }}
+            disabled={!selectedDefaulterParkingLocation}
+            onClick={onGotoParkingLocation}
           >
             <ParkingSquare color="green" size={4} />
             Parking
@@ -206,20 +338,16 @@ function App() {
           {/* <Button
             variant="outline"
             onClick={() => {
-              window.location = `https://www.google.com/maps/dir/?api=1&origin=${selectedVehicle?.location.current[1]},${selectedVehicle?.location.current[0]}&destination=${selectedVehicle?.location.lastKnownParking[1]},${selectedVehicle?.location.lastKnownParking[0]}`;
+              window.location = `https://www.google.com/maps/dir/?api=1&origin=${selectedDefaulter?.location.current[1]},${selectedDefaulter?.location.current[0]}&destination=${selectedDefaulter?.location.lastKnownParking[1]},${selectedDefaulter?.location.lastKnownParking[0]}`;
             }}
           >
             ^
           </Button> */}
         </div>
         {/*  */}
-        <GeolocateControl
-          position="bottom-right"
-        />
+        <GeolocateControl position="bottom-right" />
         {/*  */}
-        <NavigationControl
-          position="bottom-right"
-        />
+        <NavigationControl position="bottom-right" />
         {/*  */}
         {/* <div className="absolute left-0 right-0 z-10 flex justify-center w-full p-1 space-x-1">
           <div className="text-lg text-red-600">
@@ -242,9 +370,12 @@ function App() {
         </div>
         {/* Layers */}
         {/* Current Location */}
-        {selectedVehicle && (
+        {selectedDefaulterLastLocation && (
           <Source id="current-location" type="geojson" data={
-            turf.helpers.featureCollection([turf.point(selectedVehicle.location.current, { lat: selectedVehicle.location.current[1], lon: selectedVehicle.location.current[0] })])
+            turf.helpers.featureCollection([turf.point([selectedDefaulterLastLocation.lon, selectedDefaulterLastLocation.lat], {
+              lat: selectedDefaulterLastLocation.lat,
+              lon: selectedDefaulterLastLocation.lon
+            })])
           }>
             <Layer
               type="circle"
@@ -274,17 +405,24 @@ function App() {
             />
           </Source>
           // <Marker
-          //   latitude={selectedVehicle.location.current[1]}
-          //   longitude={selectedVehicle.location.current[0]}
+          //   latitude={selectedDefaulter.location.current[1]}
+          //   longitude={selectedDefaulter.location.current[0]}
           //   color="blue"
           // >
           // </Marker>
         )}
         {/* Frequently Visited Locations */}
-        {selectedVehicle && (
+        {selectedDefaulterFrequentLocation && (
           <Source id="most-visited" type="geojson" data={
-            turf.helpers.featureCollection(selectedVehicle.location.mostVisited.map((coord) => turf.point(coord, { lat: coord[1], lon: coord[0] })))
+            turf.helpers.featureCollection(selectedDefaulterFrequentLocation.map(({ lat, lon, timestamp }) => turf.point([lon, lat], { lat, lon, timestamp })))
           }>
+            {/* <Layer
+              type=""
+              id="most-visited-heatmap"
+              layout={{
+                visibility: "visible",
+              }}
+            /> */}
             <Layer
               type="heatmap"
               id="most-visited-heatmap"
@@ -295,9 +433,13 @@ function App() {
           </Source>
         )}
         {/* Last Known Parking Location */}
-        {selectedVehicle && (
+        {selectedDefaulterParkingLocation && (
           <Source id="last-known-parking" type="geojson" data={
-            turf.helpers.featureCollection([turf.circle(turf.point(selectedVehicle.location.lastKnownParking, { lat: selectedVehicle.location.lastKnownParking[1], lon: selectedVehicle.location.lastKnownParking[0] }), 0.1)])
+            turf.helpers.featureCollection([turf.circle(turf.point([selectedDefaulterParkingLocation.lon, selectedDefaulterParkingLocation.lat], {
+              lat: selectedDefaulterParkingLocation.lat,
+              lon: selectedDefaulterParkingLocation.lon,
+              timestamp: selectedDefaulterParkingLocation.timestamp
+            }), 0.1)])
           }>
             <Layer
               type="fill"
@@ -324,6 +466,13 @@ function App() {
             />
           </Source>
         )}
+        {/*  */}
+        <a
+          href="https://www.spironet.com"
+          className="absolute z-10 p-1 bottom-2 left-2"
+        >
+          <img src={LogoSpiroMaps} alt="Spiro Logo" className="h-10" />
+        </a>
       </Map>
     </main>
   );

@@ -4,5 +4,18 @@
   "description": "Capability for the main window",
   "windows": ["main"],
   "platforms": ["android"],
-  "permissions": ["core:default", "shell:allow-open", "utils:allow-navigate"]
+  "permissions": [
+    "core:default",
+    "shell:allow-open",
+    "utils:allow-navigate",
+    "http:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://api.spiromaps.com/**"
+        }
+      ]
+    }
+  ]
 }
