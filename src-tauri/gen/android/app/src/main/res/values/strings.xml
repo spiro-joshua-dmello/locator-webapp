@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">defaulter-tracking-app</string>
-    <string name="main_activity_title">defaulter-tracking-app</string>
+    <string name="app_name">Credtrack Locator</string>
+    <string name="main_activity_title">Credtrack [Locator]📍</string>
 </resources>
