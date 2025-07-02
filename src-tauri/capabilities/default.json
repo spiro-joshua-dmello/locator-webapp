@@ -16,6 +16,8 @@
           "url": "https://api.spiromaps.com/**"
         }
       ]
-    }
+    },
+    "sql:default",
+    "sql:allow-execute"
   ]
 }
