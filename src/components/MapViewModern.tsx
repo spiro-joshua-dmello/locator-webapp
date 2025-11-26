@@ -1,7 +1,5 @@
 import { twMerge } from "tailwind-merge";
 import { useEffect, useRef, useState } from "react";
-import { fetch as fetchNative } from "@tauri-apps/plugin-http";
-import { navigate } from "tauri-plugin-utils-api";
 import * as turf from "@turf/turf";
 import { interval } from "rxjs";
 import Map, {
@@ -16,11 +14,6 @@ import LogoSpiroMaps from "/assets/spiro-maps.png";
 import { LastLocation, FrequentLocation, ParkingLocation } from "@/types";
 import { SelectedAsset } from "@/types";
 import "@/App.css";
-
-// @ts-expect-error
-const IS_NATIVE = !!window.__TAURI_INTERNALS__;
-
-const fetch = IS_NATIVE ? fetchNative : window.fetch;
 
 const ORIGIN = [0, 16] as [number, number];
 // const ORIGIN = [6.25361586507, 1.21021270752] as [number, number];
@@ -132,11 +125,7 @@ function MapView({
   async function onNavigation() {
     if (!lastLocation) throw new Error("Navigation location not found.");
     const { lon, lat } = lastLocation;
-    if (IS_NATIVE) {
-      await navigate(String(lat), String(lon));
-    } else {
-      window.location.href = `https://www.google.com/maps/dir/current+location/${lat},${lon}`;
-    }
+    window.location.href = `https://www.google.com/maps/dir/current+location/${lat},${lon}`;
   }
 
   async function onMapLoaded({ target: map }: maplibregl.MapLibreEvent) {

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetch as fetchNative } from "@tauri-apps/plugin-http";
 import { Defaulter, SelectedAsset } from "@/types";
 import {
   FlagBenin,
@@ -11,9 +10,6 @@ import {
 } from "@/icons";
 import LogoSpiroMaps from "/assets/spiro-green.png";
 import type { ReactNode } from "react";
-
-// @ts-expect-error
-const fetch = !!window.__TAURI_INTERNALS__ ? fetchNative : window.fetch;
 
 export default function DefaultersList({
   selectAsset,
