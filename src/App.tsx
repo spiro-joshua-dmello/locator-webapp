@@ -8,21 +8,16 @@ import { SelectedAsset } from "@/types";
 export default function AppView() {
   const [securityCode, setSecurityCode] = useState("");
   const [codeVerified, setCodeVerified] = useState(false);
-
   const [selectedAsset, setSelectedAsset] = useState<SelectedAsset | null>(
     null
   );
 
   const handleCodeSubmit = async () => {
     try {
-      const { status } = await fetch(
-        `${
-          import.meta.env.VITE_BACKEND_ENDPOINT
-        }/code-verification/${securityCode}?key=${
-          import.meta.env.VITE_SECRET_KEY
-        }`
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/code-verification/${securityCode}?key=${import.meta.env.VITE_SECRET_KEY}`
       );
-      if (status !== 200) throw new Error("Failed Verification!");
+      if (res.status !== 200) throw new Error("Failed Verification!");
       setCodeVerified(true);
     } catch (error) {
       setCodeVerified(false);
@@ -53,9 +48,9 @@ export default function AppView() {
   return (
     <main>
       {selectedAsset ? (
-        <MapView asset={selectedAsset} goBack={() => setSelectedAsset(null)} />
+        <MapView asset={selectedAsset} vendorCode={securityCode} goBack={() => setSelectedAsset(null)} />
       ) : (
-        <DefaultersList selectAsset={(v) => setSelectedAsset(v)} />
+        <DefaultersList vendorCode={securityCode} selectAsset={(v) => setSelectedAsset(v)} />
       )}
     </main>
   );
