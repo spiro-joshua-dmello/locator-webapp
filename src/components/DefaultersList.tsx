@@ -12,9 +12,10 @@ import LogoSpiroMaps from "/assets/spiro-green.png";
 import type { ReactNode } from "react";
 
 export default function DefaultersList({
-  selectAsset,
+  selectAsset,vendorCode,
 }: {
   selectAsset: (a: SelectedAsset) => void;
+  vendorCode: string;
 }) {
   const [msg, setMsg] = useState<{
     text: string;
@@ -44,9 +45,8 @@ export default function DefaultersList({
         setDefaulters([]);
         // if (defaulters.length > 0) return; // NOTE: Prevent fetch
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters?key=${
-            import.meta.env.VITE_SECRET_KEY
-          }&country=${country}`
+          `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters?key=${import.meta.env.VITE_SECRET_KEY}&country=${country}`,
+          { headers: { "X-Vendor-Key": vendorCode } }
         );
         const { data } = await res.json();
         setDefaulters(data);
@@ -61,14 +61,13 @@ export default function DefaultersList({
       }
       setLoading(false);
     })();
-  }, [country]);
+  }, [country,vendorCode]);
 
   async function findAsset() {
     try {
       const res = await fetch(
-        `${
-          import.meta.env.VITE_BACKEND_ENDPOINT
-        }/assets/vehicle/${searchText}?key=${import.meta.env.VITE_SECRET_KEY}`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/vehicle/${searchText}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       if (!(res.status === 200)) throw new Error("Failed to get vehicle!");
       selectAsset({ id: searchText, type: "vehicle" });
@@ -77,16 +76,14 @@ export default function DefaultersList({
     } catch (error) {}
     try {
       const res = await fetch(
-        `${
-          import.meta.env.VITE_BACKEND_ENDPOINT
-        }/assets/battery/${searchText}?key=${import.meta.env.VITE_SECRET_KEY}`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/battery/${searchText}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       if (!(res.status === 200)) throw new Error("Failed to get battery!");
       selectAsset({ id: searchText, type: "battery" });
       setSearchText("");
       return;
     } catch (error) {}
-    //
   }
 
   const CountrySelection = ({

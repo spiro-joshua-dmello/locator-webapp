@@ -21,9 +21,11 @@ const ORIGIN = [0, 16] as [number, number];
 function MapView({
   asset,
   goBack,
+  vendorCode,
 }: {
   asset: SelectedAsset;
   goBack: () => void;
+  vendorCode: string;
 }) {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
@@ -46,11 +48,15 @@ function MapView({
       const map = mapRef.current as maplibregl.Map;
       const padding = { top: 0, bottom: 120, left: 0, right: 0 };
       if (asset.type === "vehicle") {
-        const { lon, lat } = await getVehicleData(asset.id);
-        map.flyTo({ center: [lon, lat], zoom: 16, padding });
+        const data = await getVehicleData(asset.id);
+        if (data?.lon && data?.lat) {
+          map.flyTo({ center: [data.lon, data.lat], zoom: 16, padding });
+        }
       } else if (asset.type === "battery") {
-        const { lon, lat } = await getBatteryData(asset.id);
-        map.flyTo({ center: [lon, lat], zoom: 16, padding });
+        const data = await getBatteryData(asset.id);
+        if (data?.lon && data?.lat) {
+          map.flyTo({ center: [data.lon, data.lat], zoom: 16, padding });
+        }
       }
     });
 
@@ -61,11 +67,8 @@ function MapView({
   async function getVehicleData(vrn: string) {
     try {
       const res = await fetch(
-        `${
-          import.meta.env.VITE_BACKEND_ENDPOINT
-        }/defaulters/location/frequent/${vrn}?key=${
-          import.meta.env.VITE_SECRET_KEY
-        }`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters/location/frequent/${vrn}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       const { data } = await res.json();
       setFrequentLocation(data);
@@ -75,11 +78,8 @@ function MapView({
     }
     try {
       const res = await fetch(
-        `${
-          import.meta.env.VITE_BACKEND_ENDPOINT
-        }/defaulters/location/parking/${vrn}?key=${
-          import.meta.env.VITE_SECRET_KEY
-        }`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/defaulters/location/parking/${vrn}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       const { data } = await res.json();
       setParkingLocation(data.at(0) || null);
@@ -89,14 +89,11 @@ function MapView({
     }
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/vehicle/${vrn}?key=${
-          import.meta.env.VITE_SECRET_KEY
-        }`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/vehicle/${vrn}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       const { data } = await res.json();
-      // console.log({ data });
       setLastLocation(data || null);
-      // TODO: Fix unnecessary return
       return data;
     } catch (error) {
       console.error(error);
@@ -107,14 +104,11 @@ function MapView({
   async function getBatteryData(id: string) {
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/battery/${id}?key=${
-          import.meta.env.VITE_SECRET_KEY
-        }`
+        `${import.meta.env.VITE_BACKEND_ENDPOINT}/assets/battery/${id}?key=${import.meta.env.VITE_SECRET_KEY}`,
+        { headers: { "X-Vendor-Key": vendorCode } }
       );
       const { data } = await res.json();
-      // console.log({ data });
       setLastLocation(data || null);
-      // TODO: Fix unnecessary return
       return data;
     } catch (error) {
       console.error(error);
@@ -131,11 +125,15 @@ function MapView({
   async function onMapLoaded({ target: map }: maplibregl.MapLibreEvent) {
     const padding = { top: 0, bottom: 120, left: 0, right: 0 };
     if (asset.type === "vehicle") {
-      const { lon, lat } = await getVehicleData(asset.id);
-      map.flyTo({ center: [lon, lat], zoom: 16, padding });
+      const data = await getVehicleData(asset.id);
+      if (data?.lon && data?.lat) {
+        map.flyTo({ center: [data.lon, data.lat], zoom: 16, padding });
+      }
     } else if (asset.type === "battery") {
-      const { lon, lat } = await getBatteryData(asset.id);
-      map.flyTo({ center: [lon, lat], zoom: 16, padding });
+      const data = await getBatteryData(asset.id);
+      if (data?.lon && data?.lat) {
+        map.flyTo({ center: [data.lon, data.lat], zoom: 16, padding });
+      }
     }
   }
 
@@ -799,9 +797,7 @@ function MapView({
             // onMove={(e) => setMapViewState(e.viewState)}
             style={{ position: "absolute", inset: 0 }}
             attributionControl={false}
-            mapStyle={`${import.meta.env.VITE_MAPS_STYLE_URL}?key=${
-              import.meta.env.VITE_SECRET_KEY
-            }`}
+            mapStyle={`${import.meta.env.VITE_MAPS_STYLE_URL}?key=${import.meta.env.VITE_SECRET_KEY}`}
             onLoad={onMapLoaded}
           >
             {/*  */}
